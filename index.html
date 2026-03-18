@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>数独游戏 - 最终修复版</title>
+    <style>
+        /* 全局样式 */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+
+        body {
+            background-color: #f5f5f5;
+            color: #333;
+            line-height: 1.6;
+        }
+
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 20px;
+            min-height: 100vh;
+            background-color: #fff;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+        }
+
+        /* 页面通用样式 */
+        .page {
+            display: none;
+            flex-direction: column;
+            min-height: calc(100vh - 40px);
+        }
+
+        .page.active {
+            display: flex;
+        }
+
+        /* 按钮样式 */
+        .btn {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            background-color: #07c160;
+            color: white;
+        }
+
+        .btn:hover {
+            background-color: #06ad56;
+            transform: translateY(-2px);
+        }
+
+        /* 首页样式 */
+        #home-page {
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+        }
+
+        .title {
+            font-size: 36px;
+            margin-bottom: 40px;
+            color: #07c160;
+        }
+
+        .difficulty-buttons {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            width: 100%;
+            max-width: 300px;
+            margin-bottom: 40px;
+        }
+
+        .difficulty-btn {
+            width: 100%;
+            padding: 15px;
+            font-size: 18px;
+        }
+
+        .difficulty-btn:nth-child(1) { background-color: #07c160; }
+        .difficulty-btn:nth-child(2) { background-color: #1989fa; }
+        .difficulty-btn:nth-child(3) { background-color: #ff9500; }
+
+        .menu-buttons {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            width: 100%;
+            max-width: 300px;
+        }
+
+        .menu-btn {
+            width: 100%;
+            background-color: #f2f2f2;
+            color: #333;
+        }
+
+        /* 游戏页面样式 */
+        .game-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .back-btn {
+            padding: 8px 16px;
+            font-size: 14px;
+            background-color: #f2f2f2;
+            color: #333;
+        }
+
+        .game-title {
+            font-size: 24px;
+            font-weight: 600;
+        }
+
+        .difficulty-indicator {
+            font-size: 14px;
+            padding: 5px 10px;
+            border-radius: 15px;
+            background-color: #f2f2f2;
+        }
+
+        .game-info {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 20px;
+            padding: 10px;
+            background-color: #f9f9f9;
+            border-radius: 8px;
+        }
+
+        .timer, .errors, .hints {
+            font-size: 16px;
+            font-weight: 500;
+        }
+
+        /* 数独棋盘样式 - 确保9x9网格 */
+        .sudoku-board {
+            display: grid;
+            grid-template-columns: repeat(9, 1fr);
+            grid-template-rows: repeat(9, 1fr);
+            width: 100%;
+            max-width: 500px;
+            height: 500px;
+            margin: 0 auto 20px;
+            border: 3px solid #333;
+            gap: 0;
+            background-color: #333;
+        }
+
+        .cell {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 20px;
+            font-weight: 600;
+            background-color: #fff;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            user-select: none;
+            border: 1px solid #ddd;
+            position: relative;
+        }
+
+        /* 3x3宫格边框 */
+        .cell:nth-child(3n) {
+            border-right: 2px solid #333;
+        }
+
+        .cell:nth-child(9n) {
+            border-right: 3px solid #333;
+        }
+
+        .cell:nth-child(n+19):nth-child(-n+27),
+        .cell:nth-child(n+46):nth-child(-n+54) {
+            border-bottom: 2px solid #333;
+        }
+
+        /* 空白单元格悬停效果 */
+        .cell:hover:not(.fixed):not([data-number]) {
+            background-color: #e0e0e0;
+        }
+
+        /* 固定单元格样式 */
+        .cell.fixed {
+            background-color: #f8f8f8;
+            cursor: default;
+            font-weight: 700;
+        }
+
+        /* 选中单元格样式 */
+        .cell.selected {
+            background-color: #0066cc;
+            color: white;
+        }
+
+        /* 错误单元格样式 */
+        .cell.error {
+            background-color: #fff2f0;
+            color: #ff4d4f;
+        }
+
+        /* 提示单元格样式 */
+        .cell.hint {
+            background-color: #f6ffed;
+            color: #07c160;
+        }
+
+        /* 数字颜色样式 */
+        .cell[data-number="1"] { color: #e74c3c; }
+        .cell[data-number="2"] { color: #3498db; }
+        .cell[data-number="3"] { color: #2ecc71; }
+        .cell[data-number="4"] { color: #f39c12; }
+        .cell[data-number="5"] { color: #9b59b6; }
+        .cell[data-number="6"] { color: #1abc9c; }
+        .cell[data-number="7"] { color: #e67e22; }
+        .cell[data-number="8"] { color: #34495e; }
+        .cell[data-number="9"] { color: #d35400; }
+
+        /* 固定数字颜色稍微加深 */
+        .cell.fixed[data-number="1"] { color: #c0392b; }
+        .cell.fixed[data-number="2"] { color: #2980b9; }
+        .cell.fixed[data-number="3"] { color: #27ae60; }
+        .cell.fixed[data-number="4"] { color: #d35400; }
+        .cell.fixed[data-number="5"] { color: #8e44ad; }
+        .cell.fixed[data-number="6"] { color: #16a085; }
+        .cell.fixed[data-number="7"] { color: #d35400; }
+        .cell.fixed[data-number="8"] { color: #2c3e50; }
+        .cell.fixed[data-number="9"] { color: #a04000; }
+
+        /* 数字选择区样式 */
+        .number-pad {
+            display: grid;
+            grid-template-columns: repeat(9, 1fr);
+            gap: 5px;
+            margin-bottom: 20px;
+            max-width: 500px;
+            margin-left: auto;
+            margin-right: auto;
+        }
+
+        .number-btn {
+            aspect-ratio: 1/1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 18px;
+            font-weight: 600;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            background-color: #f9f9f9;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .number-btn:hover {
+            background-color: #e6f7ff;
+            border-color: #91d5ff;
+        }
+
+        /* 操作按钮区样式 */
+        .action-buttons {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+            max-width: 500px;
+            margin: 0 auto;
+        }
+
+        .action-btn {
+            padding: 12px;
+        }
+
+        #reset-btn { background-color: #f2f2f2; color: #333; }
+        #hint-btn { background-color: #1989fa; }
+        #save-btn { background-color: #722ed1; }
+        #submit-btn { background-color: #eb2f96; }
+
+        /* 弹窗样式 */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .modal.active {
+            display: flex;
+        }
+
+        .modal-content {
+            background-color: #fff;
+            padding: 30px;
+            border-radius: 12px;
+            text-align: center;
+            width: 90%;
+            max-width: 400px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        }
+
+        .modal-content h3 {
+            font-size: 24px;
+            margin-bottom: 20px;
+        }
+
+        .modal-buttons {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- 游戏首页 -->
+        <div id="home-page" class="page active">
+            <h1 class="title">数独游戏</h1>
+            <div class="difficulty-buttons">
+                <button class="btn difficulty-btn" data-difficulty="easy">简单</button>
+                <button class="btn difficulty-btn" data-difficulty="medium">中等</button>
+                <button class="btn difficulty-btn" data-difficulty="hard">困难</button>
+            </div>
+            <div class="menu-buttons">
+                <button class="btn menu-btn" id="history-btn">历史记录</button>
+                <button class="btn menu-btn" id="rules-btn">规则说明</button>
+            </div>
+        </div>
+
+        <!-- 游戏主页面 -->
+        <div id="game-page" class="page">
+            <div class="game-header">
+                <button class="btn back-btn" id="game-back-btn">返回</button>
+                <h2 class="game-title">数独游戏</h2>
+                <div class="difficulty-indicator" id="difficulty-indicator">难度：简单</div>
+            </div>
+            <div class="game-info">
+                <div class="timer" id="timer">时间：00:00</div>
+                <div class="errors" id="errors">错误：0</div>
+                <div class="hints" id="hints">提示：3</div>
+            </div>
+            <div class="sudoku-board" id="sudoku-board">
+                <!-- 数独棋盘将通过JavaScript动态生成 -->
+            </div>
+            <div class="number-pad" id="number-pad">
+                <button class="number-btn" data-number="1">1</button>
+                <button class="number-btn" data-number="2">2</button>
+                <button class="number-btn" data-number="3">3</button>
+                <button class="number-btn" data-number="4">4</button>
+                <button class="number-btn" data-number="5">5</button>
+                <button class="number-btn" data-number="6">6</button>
+                <button class="number-btn" data-number="7">7</button>
+                <button class="number-btn" data-number="8">8</button>
+                <button class="number-btn" data-number="9">9</button>
+            </div>
+            <div class="action-buttons">
+                <button class="btn action-btn" id="reset-btn">重置</button>
+                <button class="btn action-btn" id="hint-btn">提示</button>
+                <button class="btn action-btn" id="save-btn">保存</button>
+                <button class="btn action-btn" id="submit-btn">提交</button>
+            </div>
+        </div>
+
+        <!-- 游戏完成弹窗 -->
+        <div id="complete-modal" class="modal">
+            <div class="modal-content">
+                <h3>恭喜完成！</h3>
+                <p class="complete-time">用时：<span id="complete-time">00:00</span></p>
+                <p class="complete-difficulty">难度：<span id="complete-difficulty">简单</span></p>
+                <div class="modal-buttons">
+                    <button class="btn" id="new-game-btn">新游戏</button>
+                    <button class="btn" id="continue-btn">继续</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 数独游戏主逻辑
+        class SudokuGame {
+            constructor() {
+                this.currentDifficulty = 'easy';
+                this.board = Array(9).fill().map(() => Array(9).fill(0));
+                this.solution = Array(9).fill().map(() => Array(9).fill(0));
+                this.fixed = Array(9).fill().map(() => Array(9).fill(false));
+                this.selectedCell = null;
+                this.errors = 0;
+                this.hintsLeft = 3;
+                this.timer = 0;
+                this.timerInterval = null;
+                this.gameStarted = false;
+                this.gameCompleted = false;
+                
+                // 初始化游戏
+                this.init();
+            }
+
+            // 初始化游戏
+            init() {
+                this.setupEventListeners();
+            }
+
+            // 设置事件监听器
+            setupEventListeners() {
+                // 难度选择按钮
+                document.querySelectorAll('.difficulty-btn').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        this.currentDifficulty = e.target.dataset.difficulty;
+                        this.startNewGame();
+                    });
+                });
+
+                // 菜单按钮
+                document.getElementById('rules-btn').addEventListener('click', () => {
+                    alert('数独规则：在9×9的网格中填入数字1-9，使得每行、每列和每个3×3的子网格中的数字都只出现一次。');
+                });
+
+                document.getElementById('history-btn').addEventListener('click', () => {
+                    alert('暂无历史记录功能');
+                });
+
+                // 返回按钮
+                document.getElementById('game-back-btn').addEventListener('click', () => {
+                    this.showPage('home-page');
+                });
+
+                // 游戏操作按钮
+                document.getElementById('reset-btn').addEventListener('click', () => {
+                    this.resetGame();
+                });
+
+                document.getElementById('hint-btn').addEventListener('click', () => {
+                    this.getHint();
+                });
+
+                document.getElementById('save-btn').addEventListener('click', () => {
+                    alert('游戏已保存');
+                });
+
+                document.getElementById('submit-btn').addEventListener('click', () => {
+                    this.checkSolution();
+                });
+
+                // 数字按钮
+                document.querySelectorAll('.number-btn').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        const number = parseInt(e.target.dataset.number);
+                        this.enterNumber(number);
+                    });
+                });
+
+                // 弹窗按钮
+                document.getElementById('new-game-btn').addEventListener('click', () => {
+                    this.hideModal('complete-modal');
+                    this.showPage('home-page');
+                });
+
+                document.getElementById('continue-btn').addEventListener('click', () => {
+                    this.hideModal('complete-modal');
+                });
+            }
+
+            // 开始新游戏
+            startNewGame() {
+                // 生成数独
+                this.generateSudoku();
+                
+                // 重置游戏状态
+                this.errors = 0;
+                this.hintsLeft = 3;
+                this.timer = 0;
+                this.gameStarted = true;
+                this.gameCompleted = false;
+                
+                // 更新UI
+                this.updateGameInfo();
+                this.createBoard();
+                this.startTimer();
+                
+                // 显示游戏页面
+                this.showPage('game-page');
+                document.getElementById('difficulty-indicator').textContent = `难度：${this.getDifficultyText()}`;
+            }
+
+            // 生成数独
+            generateSudoku() {
+                // 生成完整的解决方案
+                this.generateSolution();
+                
+                // 根据难度移除部分数字
+                this.createPuzzle();
+            }
+
+            // 生成完整解决方案
+            generateSolution() {
+                // 清空棋盘
+                this.solution = Array(9).fill().map(() => Array(9).fill(0));
+                
+                // 使用回溯算法填充数独
+                this.solveSudoku(this.solution);
+                
+                // 复制解决方案到当前棋盘
+                this.board = this.solution.map(row => [...row]);
+            }
+
+            // 使用回溯算法解决数独
+            solveSudoku(board) {
+                for (let row = 0; row < 9; row++) {
+                    for (let col = 0; col < 9; col++) {
+                        if (board[row][col] === 0) {
+                            // 尝试填入1-9
+                            const numbers = this.shuffleArray([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+                            for (const num of numbers) {
+                                if (this.isValidMove(board, row, col, num)) {
+                                    board[row][col] = num;
+                                    
+                                    if (this.solveSudoku(board)) {
+                                        return true;
+                                    }
+                                    
+                                    board[row][col] = 0;
+                                }
+                            }
+                            return false;
+                        }
+                    }
+                }
+                return true;
+            }
+
+            // 创建谜题（移除部分数字）
+            createPuzzle() {
+                // 重置固定单元格标记
+                this.fixed = Array(9).fill().map(() => Array(9).fill(false));
+                
+                // 根据难度决定要移除的单元格数量
+                let cellsToRemove;
+                switch (this.currentDifficulty) {
+                    case 'easy':
+                        cellsToRemove = 40; // 保留41个数字
+                        break;
+                    case 'medium':
+                        cellsToRemove = 50; // 保留31个数字
+                        break;
+                    case 'hard':
+                        cellsToRemove = 55; // 保留26个数字
+                        break;
+                    default:
+                        cellsToRemove = 40;
+                }
+                
+                // 复制解决方案到当前棋盘
+                this.board = this.solution.map(row => [...row]);
+                
+                // 随机移除单元格
+                const positions = [];
+                for (let row = 0; row < 9; row++) {
+                    for (let col = 0; col < 9; col++) {
+                        positions.push({ row, col });
+                    }
+                }
+                
+                this.shuffleArray(positions);
+                
+                for (let i = 0; i < cellsToRemove; i++) {
+                    const { row, col } = positions[i];
+                    this.board[row][col] = 0;
+                }
+                
+                // 标记固定单元格
+                for (let row = 0; row < 9; row++) {
+                    for (let col = 0; col < 9; col++) {
+                        this.fixed[row][col] = this.board[row][col] !== 0;
+                    }
+                }
+            }
+
+            // 创建棋盘UI
+            createBoard() {
+                const boardElement = document.getElementById('sudoku-board');
+                boardElement.innerHTML = '';
+                
+                for (let row = 0; row < 9; row++) {
+                    for (let col = 0; col < 9; col++) {
+                        const cell = document.createElement('div');
+                        cell.classList.add('cell');
+                        cell.dataset.row = row;
+                        cell.dataset.col = col;
+                        
+                        if (this.board[row][col] !== 0) {
+                            cell.textContent = this.board[row][col];
+                            cell.dataset.number = this.board[row][col];
+                            if (this.fixed[row][col]) {
+                                cell.classList.add('fixed');
+                            }
+                        }
+                        
+                        cell.addEventListener('click', () => {
+                            this.selectCell(row, col);
+                        });
+                        
+                        boardElement.appendChild(cell);
+                    }
+                }
+            }
+
+            // 选择单元格
+            selectCell(row, col) {
+                if (this.gameCompleted || this.fixed[row][col]) {
+                    return;
+                }
+                
+                // 移除之前选中的单元格样式
+                document.querySelectorAll('.cell').forEach(cell => {
+                    cell.classList.remove('selected');
+                });
+                
+                // 设置新的选中单元格
+                this.selectedCell = { row, col };
+                const cell = document.querySelector(`.cell[data-row="${row}"][data-col="${col}"]`);
+                cell.classList.add('selected');
+            }
+
+            // 输入数字
+            enterNumber(number) {
+                if (!this.gameStarted || this.gameCompleted || !this.selectedCell) {
+                    return;
+                }
+                
+                const { row, col } = this.selectedCell;
+                
+                // 不能修改固定单元格
+                if (this.fixed[row][col]) {
+                    return;
+                }
+                
+                // 更新棋盘
+                this.board[row][col] = number;
+                
+                // 更新UI
+                const cell = document.querySelector(`.cell[data-row="${row}"][data-col="${col}"]`);
+                cell.textContent = number !== 0 ? number : '';
+                cell.dataset.number = number !== 0 ? number : '';
+                cell.classList.remove('error', 'hint');
+                
+                // 检查是否有错误
+                if (number !== 0 && number !== this.solution[row][col]) {
+                    cell.classList.add('error');
+                    this.errors++;
+                    this.updateGameInfo();
+                }
+                
+                // 检查游戏是否完成
+                this.checkCompletion();
+            }
+
+            // 获取提示
+            getHint() {
+                if (!this.gameStarted || this.gameCompleted || this.hintsLeft <= 0) {
+                    alert('提示次数已用完');
+                    return;
+                }
+                
+                // 如果没有选中单元格，随机选择一个空白单元格
+                let cell;
+                if (!this.selectedCell || this.board[this.selectedCell.row][this.selectedCell.col] !== 0) {
+                    const emptyCells = [];
+                    for (let row = 0; row < 9; row++) {
+                        for (let col = 0; col < 9; col++) {
+                            if (this.board[row][col] === 0) {
+                                emptyCells.push({ row, col });
+                            }
+                        }
+                    }
+                    
+                    if (emptyCells.length === 0) {
+                        return;
+                    }
+                    
+                    cell = emptyCells[Math.floor(Math.random() * emptyCells.length)];
+                    this.selectCell(cell.row, cell.col);
+                } else {
+                    cell = this.selectedCell;
+                }
+                
+                // 填入正确数字
+                const { row, col } = cell;
+                this.board[row][col] = this.solution[row][col];
+                
+                // 更新UI
+                const cellElement = document.querySelector(`.cell[data-row="${row}"][data-col="${col}"]`);
+                cellElement.textContent = this.solution[row][col];
+                cellElement.dataset.number = this.solution[row][col];
+                cellElement.classList.add('hint');
+                
+                // 减少提示次数
+                this.hintsLeft--;
+                this.updateGameInfo();
+                
+                // 检查游戏是否完成
+                this.checkCompletion();
+            }
+
+            // 检查解决方案
+            checkSolution() {
+                if (!this.gameStarted || this.gameCompleted) {
+                    return;
+                }
+                
+                let hasErrors = false;
+                
+                // 检查所有单元格
+                for (let row = 0; row < 9; row++) {
+                    for (let col = 0; col < 9; col++) {
+                        const cell = document.querySelector(`.cell[data-row="${row}"][data-col="${col}"]`);
+                        cell.classList.remove('error');
+                        
+                        if (this.board[row][col] !== 0 && this.board[row][col] !== this.solution[row][col]) {
+                            cell.classList.add('error');
+                            hasErrors = true;
+                        }
+                    }
+                }
+                
+                if (hasErrors) {
+                    alert('答案有误，请检查标红的单元格');
+                } else {
+                    this.completeGame();
+                }
+            }
+
+            // 检查游戏是否完成
+            checkCompletion() {
+                for (let row = 0; row < 9; row++) {
+                    for (let col = 0; col < 9; col++) {
+                        if (this.board[row][col] === 0 || this.board[row][col] !== this.solution[row][col]) {
+                            return false;
+                        }
+                    }
+                }
+                
+                this.completeGame();
+                return true;
+            }
+
+            // 完成游戏
+            completeGame() {
+                if (this.gameCompleted) {
+                    return;
+                }
+                
+                this.gameCompleted = true;
+                this.stopTimer();
+                
+                // 显示完成弹窗
+                document.getElementById('complete-time').textContent = this.formatTime(this.timer);
+                document.getElementById('complete-difficulty').textContent = this.getDifficultyText();
+                this.showModal('complete-modal');
+            }
+
+            // 重置游戏
+            resetGame() {
+                // 重置棋盘
+                for (let row = 0; row < 9; row++) {
+                    for (let col = 0; col < 9; col++) {
+                        if (!this.fixed[row][col]) {
+                            this.board[row][col] = 0;
+                        }
+                    }
+                }
+                
+                // 重置游戏状态
+                this.errors = 0;
+                this.hintsLeft = 3;
+                this.timer = 0;
+                this.gameCompleted = false;
+                this.selectedCell = null;
+                
+                // 更新UI
+                this.createBoard();
+                this.updateGameInfo();
+                this.startTimer();
+            }
+
+            // 开始计时器
+            startTimer() {
+                this.stopTimer();
+                this.timerInterval = setInterval(() => {
+                    this.timer++;
+                    this.updateTimerDisplay();
+                }, 1000);
+            }
+
+            // 停止计时器
+            stopTimer() {
+                if (this.timerInterval) {
+                    clearInterval(this.timerInterval);
+                    this.timerInterval = null;
+                }
+            }
+
+            // 更新计时器显示
+            updateTimerDisplay() {
+                document.getElementById('timer').textContent = `时间：${this.formatTime(this.timer)}`;
+            }
+
+            // 更新游戏信息
+            updateGameInfo() {
+                document.getElementById('errors').textContent = `错误：${this.errors}`;
+                document.getElementById('hints').textContent = `提示：${this.hintsLeft}`;
+                this.updateTimerDisplay();
+            }
+
+            // 格式化时间
+            formatTime(seconds) {
+                const minutes = Math.floor(seconds / 60);
+                seconds = seconds % 60;
+                return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+            }
+
+            // 获取难度文本
+            getDifficultyText() {
+                switch (this.currentDifficulty) {
+                    case 'easy': return '简单';
+                    case 'medium': return '中等';
+                    case 'hard': return '困难';
+                    default: return '简单';
+                }
+            }
+
+            // 显示页面
+            showPage(pageId) {
+                document.querySelectorAll('.page').forEach(page => {
+                    page.classList.remove('active');
+                });
+                document.getElementById(pageId).classList.add('active');
+            }
+
+            // 显示弹窗
+            showModal(modalId) {
+                document.getElementById(modalId).classList.add('active');
+            }
+
+            // 隐藏弹窗
+            hideModal(modalId) {
+                document.getElementById(modalId).classList.remove('active');
+            }
+
+            // 检查移动是否有效
+            isValidMove(board, row, col, num) {
+                // 检查行
+                for (let x = 0; x < 9; x++) {
+                    if (board[row][x] === num) {
+                        return false;
+                    }
+                }
+                
+                // 检查列
+                for (let y = 0; y < 9; y++) {
+                    if (board[y][col] === num) {
+                        return false;
+                    }
+                }
+                
+                // 检查3x3子网格
+                const startRow = Math.floor(row / 3) * 3;
+                const startCol = Math.floor(col / 3) * 3;
+                
+                for (let i = 0; i < 3; i++) {
+                    for (let j = 0; j < 3; j++) {
+                        if (board[startRow + i][startCol + j] === num) {
+                            return false;
+                        }
+                    }
+                }
+                
+                return true;
+            }
+
+            // 随机打乱数组
+            shuffleArray(array) {
+                for (let i = array.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [array[i], array[j]] = [array[j], array[i]];
+                }
+                return array;
+            }
+        }
+
+        // 页面加载完成后初始化游戏
+        document.addEventListener('DOMContentLoaded', () => {
+            const game = new SudokuGame();
+        });
+    </script>
+</body>
+</html>
